@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1c1915">
+<title>Dla Ciebie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;1,9..144,300&display=swap" rel="stylesheet">
+<!--
+  PRZYSTANEK — strona-prezent.
+
+  Wszystko, co zmieniasz, jest w obiekcie CONFIG niżej (teksty, daty, pliki).
+
+  PODGLĄD FAZ (do testów):
+    ?teraz=2026-12-24T20:00   → Wigilia (odsłona, jeśli jeszcze nie widziana)
+    ?teraz=2027-01-10T12:00   → odliczanie
+    ?teraz=2027-01-16T12:00   → odliczanie + lista bagażu
+    ?teraz=2027-01-23T12:00   → na miejscu
+    ?teraz=2027-02-01T12:00   → album
+    ?reset                    → zapomnij, że odsłona była już obejrzana
+  Przykład: index.html?reset&teraz=2026-12-24T20:00
+
+  Pliki obok index.html (opcjonalne — jeśli ich nie ma, sekcja się ukrywa):
+    sosna.jpg          zdjęcie domku na ekranie odsłony
+    glos.m4a / .mp3 / .mp4   nagranie z Twoim głosem (na miejscu)
+    album/…            zdjęcia po powrocie (wpisz je w CONFIG.album)
+-->
+<style>
+  :root{
+    --bg:#1c1915; --bg2:#25211b; --ink:#efe6d6; --muted:#b3a58f; --soft:#8a7d69;
+    --amber:#e3a75a; --ember:#c9733f; --moss:#8fa27a; --line:rgba(239,230,214,.14);
+    --serif:"Fraunces", Georgia, "Times New Roman", serif;
+    --sans:system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    -webkit-font-smoothing:antialiased; line-height:1.6; overflow-x:hidden;
+  }
+  /* ciepła poświata jak od świeczki */
+  body::before{
+    content:""; position:fixed; inset:-20%; pointer-events:none; z-index:0;
+    background:radial-gradient(60% 45% at 50% 110%, rgba(227,167,90,.18), transparent 70%);
+    animation:glow 6s ease-in-out infinite alternate;
+  }
+  @keyframes glow{from{opacity:.65;transform:scale(1)}to{opacity:1;transform:scale(1.04)}}
+  main{position:relative; z-index:1}
+  .hidden{display:none !important}
+
+  /* ---------- ODSŁONA: jeden ekran na raz ---------- */
+  .reveal{min-height:100svh; display:flex; flex-direction:column; cursor:pointer; user-select:none}
+  .screen{
+    flex:1; display:flex; flex-direction:column; justify-content:center;
+    width:100%; max-width:34rem; margin:0 auto; padding:3.5rem 1.75rem 1rem;
+    opacity:0; transform:translateY(14px); transition:opacity 1.1s ease, transform 1.1s ease;
+  }
+  .screen.on{opacity:1; transform:none}
+  .kicker{font-family:var(--serif); font-style:italic; color:var(--amber); font-size:1.05rem; margin-bottom:1.1rem; letter-spacing:.01em}
+  .title{font-family:var(--serif); font-weight:300; font-size:clamp(2rem,8vw,2.8rem); line-height:1.15; margin-bottom:1.2rem}
+  .body{font-family:var(--serif); font-weight:300; font-size:clamp(1.12rem,4.4vw,1.3rem); white-space:pre-line; color:var(--ink)}
+  .sign{font-family:var(--serif); font-style:italic; color:var(--muted); margin-top:1.4rem; font-size:1.1rem}
+  .photo{width:100%; max-height:34svh; border-radius:14px; margin:0 0 1.5rem; aspect-ratio:16/10; object-fit:cover; object-position:70% 35%; box-shadow:0 20px 50px rgba(0,0,0,.45)}
+  @media (max-height:700px){
+    .screen{padding-top:2.5rem}
+    .body{font-size:1.08rem}
+    .facts{font-size:1.12rem}
+  }
+  .facts{
+    font-family:var(--serif); font-size:clamp(1.15rem,4.6vw,1.35rem); line-height:1.45;
+    border-left:2px solid var(--amber); padding:.2rem 0 .2rem 1rem; margin:1.2rem 0;
+  }
+  .nav{
+    display:flex; align-items:center; justify-content:space-between;
+    width:100%; max-width:34rem; margin:0 auto; padding:1rem 1.75rem calc(1.5rem + env(safe-area-inset-bottom));
+  }
+  .dots{display:flex; gap:.45rem}
+  .dot{width:6px; height:6px; border-radius:50%; background:var(--line); transition:background .6s}
+  .dot.on{background:var(--amber)}
+  .btn{
+    font:inherit; color:var(--ink); background:none; border:1px solid var(--line);
+    border-radius:999px; padding:.55rem 1.15rem; cursor:pointer; font-size:.95rem;
+  }
+  .btn:hover{border-color:var(--amber)}
+  .btn.ghost{border-color:transparent; color:var(--soft); padding-left:0}
+  .hint{color:var(--soft); font-size:.85rem; text-align:center; padding-bottom:.5rem; transition:opacity 1s}
+
+  /* ---------- POZOSTAŁE WIDOKI ---------- */
+  .page{max-width:34rem; margin:0 auto; padding:4.5rem 1.75rem calc(3rem + env(safe-area-inset-bottom))}
+  .page > section{margin-bottom:3.2rem; animation:fade 1.2s ease both}
+  @keyframes fade{from{opacity:0; transform:translateY(10px)}to{opacity:1; transform:none}}
+  .big{font-family:var(--serif); font-weight:300; font-size:clamp(4.2rem,22vw,6.5rem); line-height:1; color:var(--amber)}
+  .unit{font-family:var(--serif); font-size:1.35rem; color:var(--ink); margin-top:.4rem}
+  h2{font-family:var(--serif); font-weight:500; font-size:1.25rem; margin-bottom:.9rem}
+  p.lead{font-family:var(--serif); font-weight:300; font-size:1.2rem; white-space:pre-line}
+  .muted{color:var(--muted)}
+  ul.check{list-style:none; font-family:var(--serif); font-size:1.12rem}
+  ul.check li{padding:.55rem 0; border-bottom:1px solid var(--line); display:flex; gap:.8rem; cursor:pointer}
+  ul.check li::before{content:"☐"; color:var(--amber)}
+  ul.check li.done{color:var(--soft)}
+  ul.check li.done::before{content:"☑"}
+  .link{color:var(--soft); font-size:.9rem; background:none; border:0; border-bottom:1px solid var(--line); cursor:pointer; font-family:inherit; padding:0}
+  .link:hover{color:var(--ink)}
+
+  /* bilet */
+  .ticket{
+    position:relative; background:var(--bg2); border:1px dashed rgba(227,167,90,.45);
+    border-radius:12px; padding:1.3rem 1.4rem; font-family:var(--serif);
+  }
+  .ticket::before,.ticket::after{
+    content:""; position:absolute; top:50%; width:18px; height:18px; border-radius:50%;
+    background:var(--bg); transform:translateY(-50%);
+  }
+  .ticket::before{left:-10px} .ticket::after{right:-10px}
+  .ticket .t-head{letter-spacing:.22em; font-size:.8rem; color:var(--amber); font-family:var(--sans); margin-bottom:.6rem}
+  .ticket .t-row{display:flex; justify-content:space-between; gap:1rem; padding:.35rem 0; border-top:1px solid var(--line); font-size:1.02rem}
+  .ticket .t-row span:first-child{color:var(--soft); font-family:var(--sans); font-size:.85rem; padding-top:.15rem; white-space:nowrap}
+  .ticket .t-row span:last-child{text-align:right}
+
+  /* świeczka */
+  .candle-wrap{display:flex; align-items:flex-end; gap:1.4rem}
+  .candle-wrap svg{width:92px; flex:none}
+  .flame{transform-origin:50% 100%; animation:flick 1.8s ease-in-out infinite alternate}
+  @keyframes flick{0%{transform:scale(1,1) rotate(-1deg)}50%{transform:scale(.94,1.06) rotate(1.5deg)}100%{transform:scale(1.03,.96) rotate(-.5deg)}}
+
+  audio,video{width:100%; margin-top:.4rem; border-radius:10px}
+  .album{display:grid; grid-template-columns:1fr 1fr; gap:.6rem}
+  .album figure{margin:0}
+  .album img{width:100%; aspect-ratio:1; object-fit:cover; border-radius:10px; display:block}
+  .album figure.wide{grid-column:1/-1}
+  .album figure.wide img{aspect-ratio:4/3}
+  .album figcaption{font-family:var(--serif); font-style:italic; color:var(--muted); font-size:.9rem; padding:.3rem .1rem 0}
+
+  .preview-badge{
+    position:fixed; top:.6rem; right:.6rem; z-index:9; font-size:.72rem; color:var(--bg);
+    background:var(--amber); padding:.2rem .55rem; border-radius:999px; font-family:var(--sans)
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before{animation:none !important; transition:none !important}
+    .screen{opacity:1; transform:none}
+  }
+</style>
+</head>
+<body>
+<main id="app"></main>
+
+<script>
+/* =====================================================================
+   CONFIG — tu zmieniasz wszystko
+   ===================================================================== */
+const CONFIG = {
+  imie: "Kapustku",
+  podpis: "Ł.",
+
+  // Daty w czasie polskim (zimą +01:00)
+  przyjazd: "2027-01-22T16:00:00+01:00",
+  wyjazd:   "2027-01-24T11:00:00+01:00",
+  bagazOd:  "2027-01-15T00:00:00+01:00",   // od kiedy pokazać listę bagażu
+
+  zdjecieDomku: "sosna.jpg",   // ustaw "" jeśli nie masz zdjęcia
+  glos: "",                    // np. "glos.m4a" albo "glos.mp4" — pokaże się na miejscu
+  playlista: "",               // link do playlisty na weekend (Spotify/YouTube) — opcjonalnie
+
+  // Ekrany odsłony (Wigilia). Ostatni ma specjalny układ z faktami i zdjęciem.
+  ekrany: [
+    { kicker: "Hej, {imie}.",
+      tytul: "To nie będzie długie.",
+      tekst: "Czytaj powoli.\nTo prezent na powoli." },
+
+    { kicker: "Piątek, 16:40",
+      tekst: "Właśnie zgasiłem silnik. Jest tak cicho, że słychać wodę gdzieś za drzewami.\n\nTy jeszcze siedzisz w aucie. Zakładasz czapkę. Potem szalik. Potem poprawiasz czapkę.\nZwykle w tym momencie stoję przy drzwiach i przewracam oczami.\n\nDziś nie. Nigdzie się nie spieszymy. Zakładaj, ile chcesz." },
+
+    { kicker: "Sobota, 10:15",
+      tekst: "Śniadanie się przeciągnęło, bo nikt nie miał powodu wstawać od stołu. W kominku jeszcze się tli.\n\nPlan na dziś: spacer nad potok, coś ciepłego do jedzenia, a potem nic.\n„Nic” to zresztą najważniejszy punkt programu." },
+
+    { kicker: "Niedziela, 10:30",
+      tekst: "Pakujemy się i trochę nam szkoda.\n\nNapisałem to z wyprzedzeniem, bo wszystko, co tu przeczytałaś, dopiero się wydarzy:",
+      fakty: "22–24 stycznia\nPrzystanek Las, Trzciana\ndomek Sosna",
+      tekstPo: "Jedziemy w piątek prosto po pracy. Niczego nie musisz planować.\n\n43 godziny. Tyle tam będziemy. Policzyłem.\n\nWesołych Świąt." }
+  ],
+
+  bagaz: [
+    "najcieplejsze skarpety",
+    "coś wygodnego, w czym nie da się wyglądać elegancko",
+    "książka, której nie musisz skończyć",
+    "strój kąpielowy — na wszelki wypadek, bez zobowiązań",
+    "nic do roboty (już spakowane)"
+  ],
+
+  naMiejscu: {
+    tytul: "Jesteś na miejscu.",
+    tekst: "Kominek biorę na siebie.\nTy na dziś nic nie musisz."
+  },
+
+  balia: {
+    wazny: "sobota, po zmroku",
+    warunki: "tylko jeśli zechcesz",
+    rezygnacja: "w ostatniej chwili, bez słowa",
+    wCenie: "szlafrok, ciepłe klapki, gorąca herbata"
+  },
+
+  poPowrocie: {
+    tytul: "Byliśmy tu.",
+    tekst: "Zajrzyj tu, kiedy będziesz chciała wrócić."
+  },
+
+  // Po powrocie dopisz zdjęcia (wrzuć je do folderu album/ w repo):
+  // { src: "album/01.jpg", podpis: "piątek, przy kominku", szerokie: true }
+  album: []
+};
+
+/* =====================================================================
+   Logika — raczej nie trzeba tu nic zmieniać
+   ===================================================================== */
+const $ = (tag, cls, text) => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+};
+const fill = s => (s || "").replaceAll("{imie}", CONFIG.imie);
+const app = document.getElementById("app");
+const params = new URLSearchParams(location.search);
+
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const SEEN = "przystanek-odslona";
+const PACKED = "przystanek-bagaz";
+if (params.has("reset")) { store.del(SEEN); store.del(PACKED); }
+
+// "teraz" — prawdziwy czas albo podgląd z ?teraz=
+let NOW = Date.now();
+if (params.get("teraz")) {
+  const raw = params.get("teraz");
+  const t = new Date(/[zZ]|[+-]\d\d:\d\d$/.test(raw) ? raw : raw + "+01:00").getTime();
+  if (!isNaN(t)) {
+    NOW = t;
+    const b = $("div", "preview-badge", "podgląd: " + raw.replace("T", " "));
+    document.body.appendChild(b);
+  }
+}
+const now = () => NOW + (performance.now() - START);
+const START = performance.now();
+
+const T_ARRIVE = new Date(CONFIG.przyjazd).getTime();
+const T_LEAVE  = new Date(CONFIG.wyjazd).getTime();
+const T_BAG    = new Date(CONFIG.bagazOd).getTime();
+
+function route(){
+  const t = now();
+  app.innerHTML = "";
+  window.scrollTo(0,0);
+  if (t < T_ARRIVE) {
+    if (!store.get(SEEN)) return showReveal(() => { store.set(SEEN, "1"); route(); });
+    return showCountdown();
+  }
+  if (t < T_LEAVE) return showOnsite();
+  return showAfter();
+}
+
+/* ---------- ODSŁONA ---------- */
+function showReveal(onDone){
+  const wrap = $("div", "reveal");
+  const stage = $("div");
+  stage.style.cssText = "flex:1;display:flex";
+  const hint = $("div", "hint", "dotknij, żeby czytać dalej");
+  const nav = $("div", "nav");
+  const back = $("button", "btn ghost", "‹ wstecz");
+  const dots = $("div", "dots");
+  const next = $("button", "btn", "dalej");
+  const n = CONFIG.ekrany.length;
+  for (let i = 0; i < n; i++) dots.appendChild($("span", "dot"));
+  nav.append(back, dots, next);
+  wrap.append(stage, hint, nav);
+  app.appendChild(wrap);
+
+  let i = 0, busy = false;
+
+  function render(){
+    const e = CONFIG.ekrany[i];
+    const last = i === n - 1;
+    const s = $("div", "screen");
+
+    if (last && CONFIG.zdjecieDomku) {
+      const img = $("img", "photo");
+      img.alt = "";
+      img.src = CONFIG.zdjecieDomku;
+      img.onerror = () => img.remove();
+      s.appendChild(img);
+    }
+    if (e.kicker) s.appendChild($("div", "kicker", fill(e.kicker)));
+    if (e.tytul)  s.appendChild($("h1", "title", fill(e.tytul)));
+    if (e.tekst)  s.appendChild($("p", "body", fill(e.tekst)));
+    if (e.fakty)  { const f = $("p", "facts"); f.style.whiteSpace = "pre-line"; f.textContent = fill(e.fakty); s.appendChild(f); }
+    if (e.tekstPo) s.appendChild($("p", "body", fill(e.tekstPo)));
+    if (i > 0) s.appendChild($("div", "sign", CONFIG.podpis));
+
+    stage.innerHTML = "";
+    stage.appendChild(s);
+    requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add("on")));
+
+    [...dots.children].forEach((d, k) => d.classList.toggle("on", k <= i));
+    back.style.visibility = i === 0 ? "hidden" : "visible";
+    next.textContent = last ? "do zobaczenia →" : "dalej";
+    if (i > 0) hint.style.opacity = 0;
+  }
+
+  function go(d){
+    if (busy) return;
+    if (i === n - 1 && d > 0) return onDone();
+    const j = i + d;
+    if (j < 0 || j >= n) return;
+    busy = true;
+    const cur = stage.firstChild;
+    if (cur) cur.classList.remove("on");
+    setTimeout(() => { i = j; render(); busy = false; }, 550);
+  }
+
+  wrap.addEventListener("click", ev => {
+    if (ev.target === back || ev.target.closest(".nav")) return;
+    // Ostatni ekran jest dłuższy i się go przewija — tu zamyka tylko przycisk,
+    // żeby przypadkowe dotknięcie przy czytaniu nie kończyło odsłony.
+    if (i === n - 1) return;
+    go(1);
+  });
+  next.addEventListener("click", ev => { ev.stopPropagation(); go(1); });
+  back.addEventListener("click", ev => { ev.stopPropagation(); go(-1); });
+  document.onkeydown = ev => {
+    if (ev.key === "ArrowRight" || ev.key === " ") go(1);
+    if (ev.key === "ArrowLeft") go(-1);
+  };
+  render();
+}
+
+function replayLink(){
+  const b = $("button", "link", "przeczytaj jeszcze raz");
+  b.onclick = () => { app.innerHTML = ""; showReveal(route); };
+  return b;
+}
+
+/* ---------- ODLICZANIE ---------- */
+function showCountdown(){
+  document.onkeydown = null;
+  const page = $("div", "page");
+  const top = $("section");
+  const big = $("div", "big");
+  const unit = $("div", "unit");
+  const sub = $("p", "lead muted");
+  sub.style.marginTop = "1.2rem";
+  sub.textContent = "Przystanek Las · domek Sosna\n22–24 stycznia";
+  top.append(big, unit, sub);
+  page.appendChild(top);
+
+  function tick(){
+    const ms = T_ARRIVE - now();
+    if (ms <= 0) return route();
+    const days = Math.ceil(ms / 86400000);
+    if (ms > 86400000) {
+      big.textContent = days;
+      unit.textContent = "Do Przystanku " + (days === 1 ? "został 1 dzień" : "zostało " + plural(days, "dzień", "dni", "dni"));
+    } else {
+      const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000);
+      big.textContent = h + ":" + String(m).padStart(2, "0");
+      unit.textContent = "Do Przystanku zostało tyle godzin. Prawie.";
+    }
+  }
+  tick(); setInterval(tick, 30000);
+
+  if (now() >= T_BAG) page.appendChild(bagSection());
+
+  const foot = $("section");
+  foot.appendChild(replayLink());
+  page.appendChild(foot);
+  app.appendChild(page);
+}
+
+function plural(n, one, few, many){
+  const n10 = n % 10, n100 = n % 100;
+  if (n === 1) return n + " " + one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return n + " " + few;
+  return n + " " + many;
+}
+
+function bagSection(){
+  const s = $("section");
+  s.appendChild($("h2", null, "Bagaż"));
+  const ul = $("ul", "check");
+  let done = {};
+  try { done = JSON.parse(store.get(PACKED) || "{}"); } catch(e){}
+  CONFIG.bagaz.forEach((item, k) => {
+    const li = $("li", done[k] ? "done" : "", item);
+    li.onclick = () => {
+      done[k] = !done[k];
+      li.classList.toggle("done", !!done[k]);
+      store.set(PACKED, JSON.stringify(done));
+    };
+    ul.appendChild(li);
+  });
+  s.appendChild(ul);
+  const p = $("p", "muted", "Odjazd: piątek, zaraz po Twojej pracy.");
+  p.style.marginTop = ".9rem";
+  s.appendChild(p);
+  return s;
+}
+
+/* ---------- NA MIEJSCU ---------- */
+function showOnsite(){
+  document.onkeydown = null;
+  const page = $("div", "page");
+
+  const head = $("section");
+  head.appendChild($("div", "kicker", fill(CONFIG.naMiejscu.tytul)));
+  const cw = $("div", "candle-wrap");
+  const svgHolder = $("div");
+  const left = $("div");
+  const big = $("div", "big"); big.style.fontSize = "clamp(3rem,15vw,4.4rem)";
+  const unit = $("div", "unit");
+  left.append(big, unit);
+  cw.append(svgHolder, left);
+  head.appendChild(cw);
+  const lead = $("p", "lead", fill(CONFIG.naMiejscu.tekst));
+  lead.style.marginTop = "1.6rem";
+  head.appendChild(lead);
+  page.appendChild(head);
+
+  function tick(){
+    const t = now();
+    if (t >= T_LEAVE) return route();
+    const total = T_LEAVE - T_ARRIVE;
+    const leftMs = T_LEAVE - t;
+    const h = Math.floor(leftMs / 3600000), m = Math.floor(leftMs % 3600000 / 60000);
+    big.textContent = h + " h " + String(m).padStart(2, "0");
+    unit.textContent = "zostało Przystanku. Nie spiesz się.";
+    svgHolder.innerHTML = candleSVG(leftMs / total);
+  }
+  tick(); setInterval(tick, 30000);
+
+  if (CONFIG.glos) {
+    const s = $("section");
+    s.appendChild($("h2", null, "Posłuchaj, jak już usiądziesz"));
+    const isVideo = /\.(mp4|mov|webm)$/i.test(CONFIG.glos);
+    const media = document.createElement(isVideo ? "video" : "audio");
+    media.controls = true; media.preload = "metadata"; media.src = CONFIG.glos;
+    if (isVideo) media.playsInline = true;
+    s.appendChild(media);
+    page.appendChild(s);
+  }
+
+  const b = CONFIG.balia;
+  const tk = $("section");
+  tk.appendChild($("h2", null, "Bilet"));
+  const ticket = $("div", "ticket");
+  ticket.appendChild($("div", "t-head", "BILET · BALIA"));
+  [["ważny", b.wazny], ["warunki", b.warunki], ["rezygnacja", b.rezygnacja], ["w cenie", b.wCenie]]
+    .forEach(([k, v]) => { const r = $("div", "t-row"); r.append($("span", null, k), $("span", null, v)); ticket.appendChild(r); });
+  tk.appendChild(ticket);
+  page.appendChild(tk);
+
+  if (CONFIG.playlista) {
+    const s = $("section");
+    const a = $("a", "btn", "playlista na wieczór →");
+    a.href = CONFIG.playlista; a.target = "_blank"; a.rel = "noopener";
+    a.style.textDecoration = "none"; a.style.display = "inline-block";
+    s.appendChild(a);
+    page.appendChild(s);
+  }
+
+  const foot = $("section");
+  foot.appendChild(replayLink());
+  page.appendChild(foot);
+  app.appendChild(page);
+}
+
+function candleSVG(frac){
+  frac = Math.max(0, Math.min(1, frac));
+  const base = 206, maxH = 140, h = Math.max(14, maxH * frac);
+  const top = base - h;
+  return `
+  <svg viewBox="0 0 100 220" aria-hidden="true">
+    <defs>
+      <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+        <stop offset="0" stop-color="#e3a75a" stop-opacity=".45"/>
+        <stop offset="1" stop-color="#e3a75a" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="wax" x1="0" x2="1">
+        <stop offset="0" stop-color="#d9ccb4"/><stop offset=".5" stop-color="#efe6d6"/><stop offset="1" stop-color="#cbbda3"/>
+      </linearGradient>
+    </defs>
+    <circle cx="50" cy="${top - 22}" r="34" fill="url(#halo)"/>
+    <rect x="22" y="${top}" width="56" height="${h}" rx="5" fill="url(#wax)"/>
+    <ellipse cx="50" cy="${top + 1}" rx="28" ry="4" fill="#f7f0e3"/>
+    <line x1="50" y1="${top}" x2="50" y2="${top - 8}" stroke="#3a2e22" stroke-width="2"/>
+    <g class="flame">
+      <path d="M50 ${top - 38} C 60 ${top - 24}, 58 ${top - 10}, 50 ${top - 7} C 42 ${top - 10}, 40 ${top - 24}, 50 ${top - 38} Z" fill="#e3a75a"/>
+      <path d="M50 ${top - 26} C 55 ${top - 18}, 54 ${top - 11}, 50 ${top - 9} C 46 ${top - 11}, 45 ${top - 18}, 50 ${top - 26} Z" fill="#fff2d6"/>
+    </g>
+    <rect x="16" y="${base}" width="68" height="6" rx="3" fill="#3a3128"/>
+  </svg>`;
+}
+
+/* ---------- PO POWROCIE ---------- */
+function showAfter(){
+  document.onkeydown = null;
+  const page = $("div", "page");
+  const head = $("section");
+  head.appendChild($("div", "kicker", "Przystanek Las · 22–24 stycznia"));
+  head.appendChild($("h1", "title", fill(CONFIG.poPowrocie.tytul)));
+  head.appendChild($("p", "lead", fill(CONFIG.poPowrocie.tekst)));
+  page.appendChild(head);
+
+  const s = $("section");
+  if (CONFIG.album.length) {
+    const grid = $("div", "album");
+    CONFIG.album.forEach(ph => {
+      const f = $("figure", ph.szerokie ? "wide" : "");
+      const img = $("img"); img.src = ph.src; img.alt = ph.podpis || ""; img.loading = "lazy";
+      f.appendChild(img);
+      if (ph.podpis) f.appendChild($("figcaption", null, ph.podpis));
+      grid.appendChild(f);
+    });
+    s.appendChild(grid);
+  } else {
+    s.appendChild($("p", "lead muted", "Album się jeszcze wywołuje."));
+  }
+  page.appendChild(s);
+
+  const foot = $("section");
+  foot.appendChild(replayLink());
+  page.appendChild(foot);
+  app.appendChild(page);
+}
+
+route();
+</script>
+</body>
+</html>
